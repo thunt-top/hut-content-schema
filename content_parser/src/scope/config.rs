@@ -12,7 +12,8 @@
 //!
 //! A "content" entry is either an inline literal or a file loaded relative to
 //! the config file, one of `.html` (used verbatim) or `.md`/`.markdown`
-//! (rendered with `comrak`):
+//! (rendered with `comrak`; `$...$`/`$$...$$` becomes
+//! `<span data-math-style="inline|display">`, which the frontend typesets):
 //!
 //! ```toml
 //! content = "literal text"
@@ -73,9 +74,7 @@ pub fn resolve_content(
             let raw = std::fs::read_to_string(&path)
                 .unwrap_or_else(|e| panic!("failed to read content file {path:?}: {e}"));
             match path.extension().and_then(|ext| ext.to_str()) {
-                Some("md") | Some("markdown") => {
-                    comrak::markdown_to_html(&raw, &Options::default())
-                }
+                Some("md") | Some("markdown") => render_markdown(&raw),
                 Some("html") | Some("htm") => raw,
                 ext => panic!("unsupported content file extension {ext:?} for {path:?}"),
             }
@@ -85,6 +84,12 @@ pub fn resolve_content(
             panic!("content entry must not set both `content` and `content_file`")
         }
     }
+}
+
+fn render_markdown(raw: &str) -> String {
+    let mut options = Options::default();
+    options.extension.math_dollars = true;
+    comrak::markdown_to_html(raw, &options)
 }
 
 pub fn resolve_json(
@@ -118,5 +123,18 @@ fn toml_value_to_json(value: &toml::Value) -> JsonValue {
                 .map(|(k, v)| (k.clone(), toml_value_to_json(v)))
                 .collect(),
         ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn markdown_keeps_inline_math_for_the_frontend() {
+        assert_eq!(
+            render_markdown("$700 + 32 =$\n"),
+            "<p><span data-math-style=\"inline\">700 + 32 =</span></p>\n"
+        );
     }
 }
