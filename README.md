@@ -17,7 +17,8 @@ standalone. It's a submodule of `hut_back`, mounted at `hut-content-schema/`.
   most work here (running either parser's fixture tests, or `cargo check`)
   doesn't need it at all.
 - **`behavior_parser/`** (binary + library) — extracts the fields `hut-core`
-  needs at runtime (`id`, `title`, `patch`, `answer`) into `behavior.toml` via
+  needs at runtime (`id`, `title`, `patch`, `answer`, and which scope each
+  resource id belongs to) into `behavior.toml` via
   a CLI run during CI (`cargo run -p behavior_parser -- --base manifest --out
   behavior.toml`; see `hut-core/src/behavior.rs`). `hut-core` depends on this
   crate as a library purely to deserialize that file
@@ -46,7 +47,7 @@ standalone. It's a submodule of `hut_back`, mounted at `hut-content-schema/`.
   cross-references — an answer's `patch` names one of its puzzle's patches;
   every resource id a patch, an answer's `grants` or `base_manifest`
   mentions is defined by some puzzle's content; `unlocks`/`solves` name real
-  puzzles. CLI: `cargo run -p manifest_check -- --base manifest`. Not a
+  puzzles; both parsers read the same resource ids from each file. CLI: `cargo run -p manifest_check -- --base manifest`. Not a
   dependency of anything; CI-only.
 
 None of `behavior_parser`/`content_parser`/`content_crypto`/`manifest_check` has a path

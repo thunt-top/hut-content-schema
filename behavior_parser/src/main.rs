@@ -1,6 +1,6 @@
 //! CI build-stage tool: walks a manifest root (`--base`, not a fixed path —
 //! CI decides where the manifest tree lives) for `content.toml` files and
-//! writes their collected `PuzzleBehavior`s out as a single `behavior.toml`
+//! writes what `hut-core` needs from them out as a single `behavior.toml`
 //! (`--out`, defaulting to `behavior.toml` in the current directory).
 //!
 //! `hut-core` reads that single generated file at startup (its path given
@@ -11,8 +11,7 @@
 
 use std::path::PathBuf;
 
-use behavior_parser::BehaviorManifest;
-use behavior_parser::collect::walk_puzzle_behaviors;
+use behavior_parser::collect::collect_manifest;
 
 fn main() {
     let mut base: Option<PathBuf> = None;
@@ -36,14 +35,13 @@ fn main() {
     }
     let base = base.expect("--base <manifest-root> is required");
 
-    let puzzle = walk_puzzle_behaviors(&base);
+    let manifest = collect_manifest(&base);
     println!(
         "collected {} puzzle behavior(s) from {}",
-        puzzle.len(),
+        manifest.puzzle.len(),
         base.display()
     );
 
-    let manifest = BehaviorManifest { puzzle };
     let rendered = toml::to_string_pretty(&manifest).expect("serialize behavior manifest");
     std::fs::write(&out, rendered).unwrap_or_else(|e| panic!("failed to write {out:?}: {e}"));
 

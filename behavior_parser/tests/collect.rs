@@ -6,13 +6,15 @@
 use std::path::Path;
 
 use behavior_parser::BehaviorManifest;
-use behavior_parser::collect::walk_puzzle_behaviors;
+use behavior_parser::collect::collect_manifest;
 use behavior_parser::patch::{PatchDomain, PatchOp};
+use behavior_parser::scope::ScopeResources;
 
 #[test]
 fn walks_multiple_puzzles_and_round_trips_generated_behavior_toml() {
     let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/manifest");
-    let puzzle = walk_puzzle_behaviors(&base);
+    let manifest = collect_manifest(&base);
+    let puzzle = &manifest.puzzle;
 
     // Sorted by id regardless of directory iteration order.
     assert_eq!(puzzle.len(), 2);
@@ -21,13 +23,25 @@ fn walks_multiple_puzzles_and_round_trips_generated_behavior_toml() {
     assert_eq!(puzzle[1].id, 2);
     assert_eq!(puzzle[1].title, "Puzzle B");
 
-    let manifest = BehaviorManifest { puzzle };
     let rendered = toml::to_string_pretty(&manifest).expect("serialize behavior manifest");
 
     let reparsed: BehaviorManifest =
         toml::from_str(&rendered).expect("reparse generated behavior.toml");
 
     assert_eq!(reparsed.puzzle.len(), 2);
+    assert_eq!(
+        reparsed.scope,
+        [
+            ScopeResources {
+                id: 1,
+                resources: vec![100, 101],
+            },
+            ScopeResources {
+                id: 2,
+                resources: vec![200, 201],
+            },
+        ]
+    );
 
     let puzzle_a = &reparsed.puzzle[0];
     assert_eq!(puzzle_a.patch[0].patch_id, 102);

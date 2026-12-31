@@ -1,8 +1,7 @@
 //! Walks a manifest root looking for `content.toml` files and parses each
-//! into a [`crate::PuzzleBehavior`], ignoring every field that isn't
-//! `id`/`title`/`patch`/`answer` (`content_parser`'s fields, e.g.
-//! `base_resource`/`contents`/`data`/`hints`/`base_manifest`, are silently
-//! skipped the same way `toml::from_str` always ignores unknown fields).
+//! into a [`crate::PuzzleBehavior`] and a [`crate::scope::ScopeResources`],
+//! ignoring every field neither of them reads (they belong to
+//! `content_parser`), the way `toml::from_str` always ignores unknown fields.
 //!
 //! This is the shared logic behind the crate's CLI (`src/main.rs`), which
 //! runs it during CI to produce the single `behavior.toml` `hut-core` reads
@@ -11,20 +10,25 @@
 
 use std::path::Path;
 
-use crate::PuzzleBehavior;
+use crate::scope::ScopeResources;
+use crate::{BehaviorManifest, PuzzleBehavior};
 
-/// Recursively finds every `content.toml` under `base`, parses each into a
-/// `PuzzleBehavior`, and returns them sorted by `id` — sorted so the output
-/// is deterministic regardless of filesystem iteration order, since this
+/// Recursively finds every `content.toml` under `base` and collects them into
+/// a `BehaviorManifest`, each list sorted by `id` so the output is
+/// deterministic regardless of filesystem iteration order, since this
 /// feeds a generated file that's diffed/reviewed in CI.
-pub fn walk_puzzle_behaviors(base: &Path) -> Vec<PuzzleBehavior> {
-    let mut out = Vec::new();
+pub fn collect_manifest(base: &Path) -> BehaviorManifest {
+    let mut out = BehaviorManifest {
+        puzzle: Vec::new(),
+        scope: Vec::new(),
+    };
     walk(base, &mut out);
-    out.sort_by_key(|behavior| behavior.id);
+    out.puzzle.sort_by_key(|behavior| behavior.id);
+    out.scope.sort_by_key(|scope| scope.id);
     out
 }
 
-fn walk(dir: &Path, out: &mut Vec<PuzzleBehavior>) {
+fn walk(dir: &Path, out: &mut BehaviorManifest) {
     let entries =
         std::fs::read_dir(dir).unwrap_or_else(|e| panic!("failed to read dir {dir:?}: {e}"));
     for entry in entries {
@@ -38,7 +42,10 @@ fn walk(dir: &Path, out: &mut Vec<PuzzleBehavior>) {
                 .unwrap_or_else(|e| panic!("failed to read {path:?}: {e}"));
             let behavior: PuzzleBehavior =
                 toml::from_str(&raw).unwrap_or_else(|e| panic!("failed to parse {path:?}: {e}"));
-            out.push(behavior);
+            let scope = ScopeResources::from_content_toml(&raw)
+                .unwrap_or_else(|e| panic!("failed to parse {path:?}: {e}"));
+            out.puzzle.push(behavior);
+            out.scope.push(scope);
         }
     }
 }

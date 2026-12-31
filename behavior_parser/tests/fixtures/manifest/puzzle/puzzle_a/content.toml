@@ -1,6 +1,6 @@
-# Synthetic fixture — no real puzzle content. Only `id`/`title`/`patch`/
-# `answer` matter to `behavior_parser`; `base_resource`/`contents` below
-# belong to `content_parser` and are expected to be silently ignored here.
+# Synthetic fixture — no real puzzle content. `behavior_parser` reads the
+# ids in `base_resource`/`contents` (which scope owns which resource), but
+# the content itself belongs to `content_parser` and is ignored here.
 
 id = 1
 base_resource = 100

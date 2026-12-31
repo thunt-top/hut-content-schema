@@ -11,6 +11,9 @@
 //!   patch, an answer or `base_manifest` mentions is one some puzzle's
 //!   content actually defines; `unlocks`/`solves` name real puzzles; no two
 //!   files claim the same puzzle id.
+//! - **Resource ownership.** Both parsers read which resources a file
+//!   defines, each with its own types; they must agree, or `hut-core` would
+//!   not know the scope of a resource that was published.
 //!
 //! [`check`] takes file contents rather than paths, so it's testable
 //! without a manifest on disk; the `--base` CLI (`src/main.rs`) walks a
@@ -25,6 +28,7 @@ use std::path::{Path, PathBuf};
 
 use behavior_parser::PuzzleBehavior;
 use behavior_parser::patch::PatchOp;
+use behavior_parser::scope::ScopeResources;
 use content_parser::scope::config::GrantConfig;
 use content_parser::scope::puzzle_scope::PuzzleScopeConfig;
 
@@ -101,6 +105,22 @@ pub fn check(files: &[(PathBuf, String)]) -> Vec<Problem> {
         let content = toml::from_str::<PuzzleScopeConfig>(raw)
             .map_err(|e| report(file, format!("content_parser can't read it: {e}")));
         if let (Ok(behavior), Ok(content)) = (behavior, content) {
+            let mut expected = content_resource_ids(&content);
+            expected.sort_unstable();
+            match ScopeResources::from_content_toml(raw) {
+                Ok(scope) if scope.resources == expected => {}
+                Ok(scope) => report(
+                    file,
+                    format!(
+                        "parsers disagree on its resources: behavior_parser reads {:?}, content_parser {expected:?}",
+                        scope.resources
+                    ),
+                ),
+                Err(e) => report(
+                    file,
+                    format!("behavior_parser can't read its resources: {e}"),
+                ),
+            }
             parsed.push(Parsed {
                 file,
                 behavior,

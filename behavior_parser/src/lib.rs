@@ -7,6 +7,7 @@ use crate::patch::PatchOp;
 pub mod answer;
 pub mod collect;
 pub mod patch;
+pub mod scope;
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct PuzzleBehavior {
@@ -48,11 +49,14 @@ impl PuzzleBehavior {
 }
 
 /// The single file `behavior_parser`'s CLI generates during CI (one
-/// `PuzzleBehavior` per `content.toml` found under the manifest root it's
-/// pointed at) and the shape `hut-core` reads back at startup. Kept here
+/// `PuzzleBehavior` and one `ScopeResources` per `content.toml` found under
+/// the manifest root it's pointed at) and the shape `hut-core` reads back at startup. Kept here
 /// rather than duplicated on the `hut-core` side so generator and consumer
 /// can never disagree about the schema.
 #[derive(Debug, Serialize, Deserialize)]
 pub struct BehaviorManifest {
     pub puzzle: Vec<PuzzleBehavior>,
+    /// Which resources each scope holds. Required rather than defaulted, so
+    /// a `behavior.toml` generated before it existed fails at startup.
+    pub scope: Vec<scope::ScopeResources>,
 }
