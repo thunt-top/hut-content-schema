@@ -17,7 +17,7 @@ standalone. It's a submodule of `hut_back`, mounted at `hut-content-schema/`.
   most work here (running either parser's fixture tests, or `cargo check`)
   doesn't need it at all.
 - **`behavior_parser/`** (binary + library) — extracts the fields `hut-core`
-  needs at runtime (`id`, `title`, `patch`, `answer`, and which scope each
+  needs at runtime (`id`, `title`, `patch`, `answer`, `counter`, `rule`, and which scope each
   resource id belongs to) into `behavior.toml` via
   a CLI run during CI (`cargo run -p behavior_parser -- --base manifest --out
   behavior.toml`; see `hut-core/src/behavior.rs`). `hut-core` depends on this
@@ -47,7 +47,9 @@ standalone. It's a submodule of `hut_back`, mounted at `hut-content-schema/`.
   cross-references — an answer's `patch` names one of its puzzle's patches;
   every resource id a patch, an answer's `grants` or `base_manifest`
   mentions is defined by some puzzle's content; `unlocks`/`solves` name real
-  puzzles; both parsers read the same resource ids from each file. CLI: `cargo run -p manifest_check -- --base manifest`. Not a
+  puzzles; rules, counters and rewards are consistent (see
+  [Rules](#rules-behavior_parser)); both parsers read the same resource ids
+  from each file. CLI: `cargo run -p manifest_check -- --base manifest`. Not a
   dependency of anything; CI-only.
 
 None of `behavior_parser`/`content_parser`/`content_crypto`/`manifest_check` has a path
@@ -58,6 +60,96 @@ deliberate: it means the grammar of the hand-written manifest — both the
 behavior fields and the content fields — can be fully checked from inside
 this repo alone (`cargo test --workspace`, or against the real manifest
 with each `--base` CLI), with nothing else checked out.
+
+## Rules (`behavior_parser`)
+
+What an answer does is written on the answer itself:
+
+```toml
+[[answer]]
+answer = "pumpkin"
+idempotency = 101802        # keeps track of the rewards' limits
+solve = 1018
+unlocks = [1012]
+rewards = [
+    { currency = "SILVER", amount = 4200, limit = "per_version" },
+    { currency = "GOLD", amount = 5, limit = "once" },
+]
+```
+
+`limit` is `per_version` (once in each Team Version, so again after a
+restart), `once` (once ever) or `repeatable` (every time).
+
+Anything beyond that is a rule: a `limit`, a condition `when`, and a list of
+`effects` that run in order, all or none.
+
+- **`[[answer.rule]]`** is considered each time that answer is submitted,
+  after everything else on it. `when` is optional.
+- **`[[rule]]`** is considered whenever something its `when` reads was
+  written, whichever puzzle that happened in, and on every `/game/start`. It
+  runs at most once per request. Rules run in `id` order and can trigger each
+  other. `id` and `when` are required.
+
+An `id` must be unique among all rules, and is required for `limit`s other
+than `repeatable`. Changing it makes the limit available again.
+
+**Conditions**
+
+| Condition | Holds when |
+|---|---|
+| `{ solved = { of = [1, 2, 3], at_least = 2 } }` | that many of them are solved in this version (all of them without `at_least`) |
+| `{ counter = { id = 7, at_least = 3 } }` | the per-team counter passes every test given: `at_least`, `at_most`, `multiple_of` (never on 0) |
+| `{ global_counter = { id = 5000, sub = 1018, at_least = 10 } }` | the same for a counter shared by all teams. `5000` counts the teams that solved puzzle `sub` |
+| `{ all = [..] }`, `{ any = [..] }`, `{ not = .. }` | combinations |
+
+**Effects**: `{ solve = 1018 }`, `{ unlock = 1018 }`, `{ grant = 101801 }`,
+`{ patch = 101802 }` (a patch of the same file's puzzle),
+`{ message = "..." }` (the last one wins), `{ reward = ["SILVER", 100] }`,
+`{ store = { counter = 7, value = 0 } }` and
+`{ apply_delta = { counter = 7, delta = 1 } }`.
+
+**Per-team counters** start at 0 and are declared once, in any file:
+
+```toml
+[[counter]]
+id = 7
+scope = "per_version"       # or "cross_version", which survives restarts
+```
+
+For example, a puzzle solved by 2 of 3 others, or by a midanswer submitted 3
+times in another puzzle:
+
+```toml
+# puzzle 2
+[[answer]]
+answer = "knock"
+[[answer.rule]]
+limit = "repeatable"
+effects = [{ apply_delta = { counter = 7, delta = 1 } }]
+
+# puzzle 4
+[[rule]]
+id = 1
+limit = "per_version"
+when = { any = [
+    { solved = { of = [1, 2, 3], at_least = 2 } },
+    { counter = { id = 7, at_least = 3 } },
+] }
+effects = [{ unlock = 4 }, { solve = 4 }]
+```
+
+Things to know:
+
+- `solve` doesn't unlock: a puzzle that is solved by a rule while locked stays
+  hidden, so add `unlock` too.
+- A rule that reads only a `global_counter` is considered on each submission
+  of the team, right or wrong, and not when another team changes the counter.
+  The value is read just before the request's transaction, so for "the first
+  10 teams" it can be a few teams off.
+- A `per_version` counter reads as 0 after a restart, and `solved` starts over
+  too. To count something across versions, add to a `cross_version` counter.
+- Changing a `when` during the hunt doesn't re-check teams by itself. A team
+  is re-checked when it resubmits an answer the rule reads, or restarts.
 
 ## Content model (`content_parser`)
 

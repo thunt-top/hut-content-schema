@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
 
+use crate::rule::{Reward, Rule};
+
 /// One `[[answer]]` entry. Unknown keys are rejected, so a typo'd key
 /// fails the grammar check instead of silently reading as its default.
 ///
@@ -14,6 +16,8 @@ pub struct Answer {
     // (&str, &str, game_version) => bool,
     #[serde(default)]
     pub special_judge: Option<String>,
+    /// Keeps track of the `limit` of this answer's `rewards`. Answers with
+    /// the same id share one claim, e.g. two spellings of an answer.
     #[serde(default)]
     pub idempotency: Option<i32>,
     #[serde(default)]
@@ -27,6 +31,12 @@ pub struct Answer {
     pub patches: Vec<i32>,
     #[serde(default)]
     pub message: Option<String>,
+    /// What a submission pays; nothing when omitted.
+    #[serde(default)]
+    pub rewards: Vec<Reward>,
+    /// Run in order after everything above, each time this is submitted.
+    #[serde(default)]
+    pub rule: Vec<Rule>,
 }
 
 #[cfg(test)]

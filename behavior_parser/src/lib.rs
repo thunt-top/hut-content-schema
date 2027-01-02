@@ -7,9 +7,10 @@ use crate::patch::PatchOp;
 pub mod answer;
 pub mod collect;
 pub mod patch;
+pub mod rule;
 pub mod scope;
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Default, Serialize, Deserialize)]
 pub struct PuzzleBehavior {
     pub id: i32,
     pub title: String,
@@ -20,6 +21,10 @@ pub struct PuzzleBehavior {
     pub patch: Vec<patch::Patch>,
     #[serde(default)]
     pub answer: Vec<answer::Answer>,
+    #[serde(default)]
+    pub counter: Vec<rule::CounterDef>,
+    #[serde(default)]
+    pub rule: Vec<rule::Rule>,
 }
 
 impl PuzzleBehavior {

@@ -11,6 +11,8 @@
 //!   patch, an answer or `base_manifest` mentions is one some puzzle's
 //!   content actually defines; `unlocks`/`solves` name real puzzles; no two
 //!   files claim the same puzzle id.
+//! - **Rules.** `behavior_parser::rule::problems`, the same check `hut-core`
+//!   runs at startup, plus the resources that rules grant.
 //! - **Resource ownership.** Both parsers read which resources a file
 //!   defines, each with its own types; they must agree, or `hut-core` would
 //!   not know the scope of a resource that was published.
@@ -28,6 +30,7 @@ use std::path::{Path, PathBuf};
 
 use behavior_parser::PuzzleBehavior;
 use behavior_parser::patch::PatchOp;
+use behavior_parser::rule::{self, Effect};
 use behavior_parser::scope::ScopeResources;
 use content_parser::scope::config::GrantConfig;
 use content_parser::scope::puzzle_scope::PuzzleScopeConfig;
@@ -43,6 +46,8 @@ const TOP_LEVEL_KEYS: &[(&str, &str)] = &[
     ("init_grant", "behavior_parser"),
     ("patch", "behavior_parser"),
     ("answer", "behavior_parser"),
+    ("counter", "behavior_parser"),
+    ("rule", "behavior_parser"),
     ("contents", "content_parser"),
     ("data", "content_parser"),
     ("hints", "content_parser"),
@@ -205,6 +210,22 @@ pub fn check(files: &[(PathBuf, String)]) -> Vec<Problem> {
             }
         }
 
+        let answer_rules = p.behavior.answer.iter().flat_map(|answer| &answer.rule);
+        for rule in p.behavior.rule.iter().chain(answer_rules) {
+            for effect in &rule.effects {
+                if let Effect::Grant(resource) = effect
+                    && !resources.contains(resource)
+                {
+                    report(
+                        p.file,
+                        format!(
+                            "a rule grants resource {resource}, which no puzzle's content defines"
+                        ),
+                    );
+                }
+            }
+        }
+
         let base_manifest = &p.content.base_manifest;
         for (name, resource) in base_manifest
             .content
@@ -220,6 +241,12 @@ pub fn check(files: &[(PathBuf, String)]) -> Vec<Problem> {
                     ),
                 );
             }
+        }
+    }
+
+    for (puzzle, message) in rule::problems(parsed.iter().map(|p| &p.behavior)) {
+        if let Some(file) = puzzles.get(&puzzle) {
+            report(file, message);
         }
     }
 
@@ -364,6 +391,27 @@ title = "Two"
             ]
         );
         assert!(problems.iter().all(|p| !p.contains("SECRET-ANSWER")));
+    }
+
+    #[test]
+    fn checks_rules() {
+        let with_rule = |effect: &str| {
+            format!(
+                "{PUZZLE_2}\n[[rule]]\nid = 1\nlimit = \"once\"\n\
+                 when = {{ solved = {{ of = [1] }} }}\neffects = [{effect}]\n"
+            )
+        };
+        assert_eq!(
+            messages(&[PUZZLE_1, &with_rule("{ unlock = 2 }, { grant = 103 }")]),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            messages(&[PUZZLE_1, &with_rule("{ unlock = 9 }, { grant = 999 }")]),
+            [
+                "a rule grants resource 999, which no puzzle's content defines",
+                "rule #1 refers to puzzle 9, which doesn't exist",
+            ]
+        );
     }
 
     #[test]
