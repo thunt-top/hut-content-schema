@@ -1,6 +1,6 @@
 //! Builds a synthetic manifest fixture (`tests/fixtures/manifest`, committed
 //! here so this test is fully self-contained — never the real, git-ignored
-//! `../manifest` the `hut_content` binary publishes) with a `MockVersionRegistry`
+//! `../manifest` the `hut_cli` binary publishes) with a `MockVersionRegistry`
 //! (no network, no `.env`), then round-trips every resulting resource back
 //! through decrypt/gunzip to confirm the crypto and grant
 //! (inherit/independent/purchase) logic all agree with each other.

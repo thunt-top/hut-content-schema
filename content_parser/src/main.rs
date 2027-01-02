@@ -1,9 +1,9 @@
 //! CI grammar-check tool: walks a manifest root (`--base`) for
 //! `content.toml` files and builds each into a `PuzzleScope` against a
 //! `MockVersionRegistry` and a throwaway key -- the same "does this parse
-//! and do its grants resolve" check `hut-content`'s dry-run mode runs
+//! and do its grants resolve" check `hut-cli`'s `check` runs
 //! against the real manifest before ever touching the network, but usable
-//! here with no `.env` and no `hut-content` checked out at all.
+//! here with no `.env` and no `hut-cli` checked out at all.
 //!
 //! Run with: `cargo run -p content_parser -- --base <manifest-root>`
 

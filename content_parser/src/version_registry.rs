@@ -6,7 +6,7 @@
 //! one locally. [`VersionRegistry`] is the seam a resource's `build()` calls
 //! through to get that number, so the crypto/manifest code here never has to
 //! know whether it's actually talking to the backend (see
-//! `AdminVersionRegistry` in the `hut_content` binary crate) or to a
+//! `AdminVersionRegistry` in the `hut_cli` binary crate) or to a
 //! [`MockVersionRegistry`] (e.g. `content_parser`'s own no-network demo).
 
 use std::collections::HashMap;

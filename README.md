@@ -1,8 +1,8 @@
 # hut-content-schema
 
-The manifest schema shared between `hut-content` (publishes it) and
+The manifest schema shared between `hut-cli` (publishes it) and
 `hut-core` (serves puzzle behavior derived from it). Puzzle content is
-authored once, by hand, as `manifest/` — a tree of `content.toml` files plus
+authored once, by hand, as a manifest — a tree of `content.toml` files plus
 referenced Markdown/HTML/JSON. Two parsers read the *same* files for two
 different purposes, and this directory bundles both of them (plus the small
 crypto contract they share) as their own [workspace] (own `Cargo.lock`,
@@ -10,27 +10,25 @@ literal dependency versions, no path dependency on anything outside this
 repo), so the whole schema/grammar can be checked and tested completely
 standalone. It's a submodule of `hut_back`, mounted at `hut-content-schema/`.
 
-- **`manifest/`** — itself a submodule
-  ([`hut-27-manifest`](https://github.com/thunt-top/hut-27-manifest), private:
-  it's real, live hunt content — puzzle answers and hints, not test data).
-  `git submodule update --init --recursive` after cloning to populate it;
-  most work here (running either parser's fixture tests, or `cargo check`)
-  doesn't need it at all.
+The real manifest is not here: it's private
+([`hut-27-manifest`](https://github.com/thunt-top/hut-27-manifest)), and
+`hut_back` mounts it at `puzzle_hunt_event/manifest/`.
+
 - **`behavior_parser/`** (binary + library) — extracts the fields `hut-core`
   needs at runtime (`id`, `title`, `patch`, `answer`, `counter`, `rule`, and which scope each
   resource id belongs to) into `behavior.toml` via
-  a CLI run during CI (`cargo run -p behavior_parser -- --base manifest --out
+  a CLI run during CI (`cargo run -p behavior_parser -- --base <manifest> --out
   behavior.toml`; see `hut-core/src/behavior.rs`). `hut-core` depends on this
   crate as a library purely to deserialize that file
   (`behavior_parser::BehaviorManifest`), so the schema is defined once and
   shared by both sides rather than duplicated.
 - **`content_parser/`** — extracts the resource/grant graph (`base_resource`,
-  `contents`, `data`, `hints`, ...) that `hut-content`'s publish pipeline
+  `contents`, `data`, `hints`, ...) that `hut-cli`'s publish pipeline
   builds, encrypts, and uploads. See [Content model](#content-model) below.
-  Also ships a CLI (`cargo run -p content_parser -- --base manifest`) that
+  Also ships a CLI (`cargo run -p content_parser -- --base <manifest>`) that
   runs the same "does this parse and do the grants resolve" check
-  `hut-content`'s dry-run mode runs, but against an arbitrary `--base`
-  directory and with no `hut-content` (or `.env`) needed at all — see
+  `hut-cli`'s `check` runs, but against an arbitrary `--base`
+  directory and with no `hut-cli` (or `.env`) needed at all — see
   [Testing the grammar](#testing-the-grammar).
 - **`content_crypto/`** — the key/path derivation (BLAKE3 `derive_key` +
   AES-256-GCM) that both `content_parser` (encrypting at publish time) and
@@ -53,9 +51,9 @@ standalone. It's a submodule of `hut_back`, mounted at `hut-content-schema/`.
   dependency of anything; CI-only.
 
 None of `behavior_parser`/`content_parser`/`content_crypto`/`manifest_check` has a path
-dependency on anything outside this repo (`hut-core`, `hut-content`,
+dependency on anything outside this repo (`hut-core`, `hut-cli`,
 `hut-util`, ...) — the dependency runs the other way: `hut-core` and
-`hut-content` each depend inward on whichever leaf crate(s) they need. That's
+`hut-cli` each depend inward on whichever leaf crate(s) they need. That's
 deliberate: it means the grammar of the hand-written manifest — both the
 behavior fields and the content fields — can be fully checked from inside
 this repo alone (`cargo test --workspace`, or against the real manifest
@@ -201,7 +199,7 @@ A `hints` entry has a child (its `answer`), and its own content embeds that
 child's `(resource_id, version)` once the child has been built — e.g.
 `{"title": "...", "answer": {"resource_id": 108, "version": 3}}`. A
 `version` only exists once the child's content digest has been filed with the
-backend (see [`hut-content`'s publish pipeline](../hut-content/README.md#publish-pipeline)),
+backend (see [`hut-cli`'s publish pipeline](../hut-cli/README.md#publish-pipeline)),
 so `build()` needs to look versions up as it goes via a
 [`VersionRegistry`](#versionregistry-di) rather than being a pure, offline
 function of the manifest alone.
@@ -222,14 +220,14 @@ pub trait VersionRegistry {
 `content_parser::version_registry` defines the trait plus
 `MockVersionRegistry`, an in-memory stand-in that hands out incrementing
 version numbers with no network access — used by `content_parser`'s own
-integration test and by `hut_content`'s dry-run mode. `hut-content`'s
+integration test and by `hut_cli`'s `check`. `hut-cli`'s
 `src/admin/version_registry.rs` defines the real `AdminVersionRegistry`,
 which answers the same lookup via `POST /admin/resource/update` against the
 live backend (that endpoint is itself idempotent, so repeated lookups for the
 same `(resource_id, scope_id, digest)` always return the same `version`).
 `PuzzleScope::build()` and every `ResourceEncrypt::build()` take the registry
 as a parameter (generic over `R: VersionRegistry`) rather than constructing
-one themselves — `hut-content`'s publish pipeline is what decides which
+one themselves — `hut-cli`'s publish pipeline is what decides which
 implementation to inject.
 
 `PuzzleScope::build()` also takes the root `base_key` as a plain `[u8; 32]`
@@ -250,7 +248,7 @@ pub struct Encrypted {
 
 ## Key and path derivation (`content_crypto`)
 
-Everything is derived from a single root secret, `BASE_KEY` (an env var), via
+Everything is derived from a single root secret, `BASE_KEY` (`hut_back`'s page key), via
 BLAKE3's keyed `derive_key` mode. A resource's key is the result of folding
 `derive_key(parent_key, tag, id)` down the puzzle's grant hierarchy (e.g.
 scope → puzzle → resource), so revealing one resource's key never reveals
@@ -282,14 +280,13 @@ compressing after would do nothing).
 `hut-core`'s `/resource/get` re-derives a resource's key the same way (see
 `hut-core/src/domain/crypto.rs`) to hand it to an eligible team, without ever
 touching the plaintext itself — see
-[`hut-content/README.md`](../hut-content/README.md#why-the-content-is-encrypted-client-side)
+[`hut-cli/README.md`](../hut-cli/README.md#why-the-content-is-encrypted-client-side)
 for why.
 
 ## Testing the grammar
 
 Both parsers ship an integration test against a synthetic fixture manifest
-committed alongside them (never the real `manifest/` submodule above, which
-this repo's own tests don't need populated at all):
+committed alongside them (never a real manifest):
 
 - `cargo test -p behavior_parser` — `tests/collect.rs`, walking
   `tests/fixtures/manifest/` and round-tripping the generated
@@ -303,9 +300,7 @@ this repo's own tests don't need populated at all):
 All three also ship a `--base <dir>` CLI that runs the same checks against
 *any* manifest tree, real or not — this is what
 [`hut-27-manifest`](https://github.com/thunt-top/hut-27-manifest)'s own CI
-runs against the real content on every push (checking out this repo, but not
-its `manifest/` submodule — the real content already lives in the repo whose
-CI is running):
+runs against the real content on every push:
 
 ```bash
 cargo run -p behavior_parser -- --base <path-to-manifest> --out /dev/null

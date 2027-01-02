@@ -20,7 +20,7 @@
 //! This module has no opinion on *where* a caller's root secret material
 //! comes from -- a `BASE_KEY` env var, this workspace's `THUNT_KEY_*`
 //! keyring, or anything else. That's deliberate: it lets both the
-//! `hut-content` publish CLI (which reads `BASE_KEY` directly) and
+//! `hut-cli` publish CLI (which reads `config.toml`) and
 //! `hut-core`'s `/resource/get` (which reads it via
 //! `hut_util::auth::get("PAGE")`) share this exact derivation without either
 //! depending on how the other obtains its secret.
